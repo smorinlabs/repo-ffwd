@@ -15,9 +15,6 @@ reviewing every line for type correctness is cumbersome. Because it shares
 Astral's toolchain philosophy with Ruff and uv, it runs fast enough to be part
 of every check cycle, locally and in CI.
 
-> **Note:** ty is pre-1.0; the pinned version in `pyproject.toml`
-> (`[dependency-groups] dev`) is bumped as needed.
-
 This combination of ty and Pylance ensures comprehensive type checking while
 maintaining a smooth development experience.
 
@@ -38,7 +35,7 @@ uv run ty check src/repo_ffwd/
 Use suppression comments sparingly, and prefer fixing the type error:
 
 ```python
-x = something()  # ty: ignore[possibly-unbound-attribute]
+x = something()  # ty: ignore[possibly-missing-attribute]
 
 # type: ignore is also honored (PEP 484 style, suppresses all rules on the line)
 y = other()  # type: ignore

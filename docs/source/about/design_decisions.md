@@ -136,7 +136,7 @@ reproducible lock.
 
 ### `uv_build` as the build backend
 **What** — `[build-system] build-backend = "uv_build"` (constrained
-`>=0.5,<1.0`); `uv build` produces the wheel and sdist.
+`>=0.13.12,<1.0`); `uv build` produces the wheel and sdist.
 **Why** — using uv's own backend keeps build and dependency tooling in one
 project, replacing the previous Hatchling + hatch-vcs stack.
 **Value** — one tool, one mental model, fewer moving parts at release time.
