@@ -282,8 +282,9 @@ alias t := test
 
 # Run CI/local-parity pytest suite (includes slow tests, excludes live tests)
 [group('test'), group('dev')]
+[positional-arguments]
 @test-ci *options:
-    uv run --extra web pytest -m "not live" -n auto {{options}}
+    uv run --extra web pytest -m "not live" -n auto "$@"
 
 # Exercise the release generator against temporary Git histories and a fake API
 [group('test'), group('dev')]
