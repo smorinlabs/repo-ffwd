@@ -938,7 +938,7 @@ check-large-files:
     fi
     while IFS= read -r -d '' file; do
         check_file "$file"
-    done < <(git ls-files -z --modified --others --exclude-standard)
+    done < <({ git ls-files -z --modified --others --exclude-standard; git diff -z --cached --name-only --diff-filter=ACMR; } | sort -zu)
     [ "$failed" -eq 0 ]
     echo "PASS: no new files over 1 MB outside ${allow}"
 
@@ -1003,6 +1003,7 @@ ci-local *args:
         require_cmd shellcheck "run: just install-shellcheck"
         require_cmd gitleaks "run: just install-gitleaks"
         require_cmd bun "run: bash scripts/install-bun.sh"
+        uv sync --locked --all-extras --all-groups --quiet
         export UV_NO_SYNC=1
     fi
 
