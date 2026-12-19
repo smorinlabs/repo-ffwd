@@ -73,6 +73,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7.0.1
+      - name: Install just
+        uses: extractions/setup-just@v4
       - name: Install ShellCheck
         run: |
           bash scripts/install-shellcheck.sh
@@ -80,7 +82,7 @@ jobs:
       - name: Install actionlint
         run: bash scripts/install-actionlint.sh
       - name: Run actionlint with ShellCheck
-        run: actionlint
+        run: just check-workflows
 
   yamllint:
     name: yamllint
@@ -89,61 +91,77 @@ jobs:
     runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
     permissions:
       contents: read
+    env:
+      UV_NO_SYNC: "1"
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.1
+      - name: Install just
+        uses: extractions/setup-just@v4
       - name: Sync locked dev tools
         # WL-001: locked via uv.lock, matching the pre-commit hook exactly.
         run: uv sync --locked --only-group dev
       - name: Run yamllint
-        run: uv run --no-sync yamllint -c .yamllint .
+        run: just check-yaml
 
   bandit:
     name: bandit
     runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
     permissions:
       contents: read
+    env:
+      UV_NO_SYNC: "1"
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.1
+      - name: Install just
+        uses: extractions/setup-just@v4
       - name: Sync locked dev tools
         # WL-001: locked via uv.lock, matching the pre-push hook exactly.
         run: uv sync --locked --only-group dev
       - name: Run bandit
         # src/ path (post src-layout move); the old flat `repo_ffwd/`
         # path no longer exists, so the scan was silently covering nothing.
-        run: uv run --no-sync bandit -r src/repo_ffwd/ -c pyproject.toml
+        run: just bandit
 
   codespell:
     name: codespell
     runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
     permissions:
       contents: read
+    env:
+      UV_NO_SYNC: "1"
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.1
+      - name: Install just
+        uses: extractions/setup-just@v4
       - name: Sync locked dev tools
         # WL-001: locked via uv.lock, matching the pre-commit hook exactly.
         run: uv sync --locked --only-group dev
       - name: Run codespell
         # Reads [tool.codespell] from pyproject.toml (ITM-015).
-        run: uv run --no-sync codespell --toml pyproject.toml
+        run: just check-spelling
 
   editorconfig-check:
     name: editorconfig-check
     runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
     permissions:
       contents: read
+    env:
+      UV_NO_SYNC: "1"
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Install uv
         uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - name: Install just
+        uses: extractions/setup-just@v4
       - name: Sync locked EditorConfig tooling
         run: uv sync --locked --only-group dev
       - name: Run editorconfig-checker
         # Match local hooks (WL-001). The old action fetches floating binaries;
         # upstream v4 renamed those assets, so its downloader no longer works.
-        run: uv run --no-sync ec -config .editorconfig-checker.json
+        run: just check-editorconfig

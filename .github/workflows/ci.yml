@@ -161,6 +161,8 @@ jobs:
     runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
     permissions:
       contents: read
+    env:
+      UV_NO_SYNC: "1"
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Install uv
@@ -181,19 +183,19 @@ jobs:
         run: uv sync --locked --group docs --extra web
       - name: Ruff check
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: uv run --no-sync ruff check .
+        run: just lint
       - name: Ruff format check
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: uv run --no-sync ruff format --check .
+        run: just format-check
       - name: Check TOML formatting
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: taplo check '**/*.toml'
+        run: just check-toml
       - name: Check shell scripts
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: bash scripts/check-shell.sh
+        run: just check-shell
       - name: Sphinx build (warnings are errors)
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: uv run --no-sync sphinx-build -W -b html docs/source docs/_build/html
+        run: just docs-check
 
   release-generation:
     name: release-generation
@@ -227,22 +229,26 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     permissions:
       contents: read
+    env:
+      UV_NO_SYNC: "1"
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.1
+      - name: Install just
+        uses: extractions/setup-just@v4
       - name: Sync dev env (ty and the graph builds need project deps)
         id: setup
         run: uv sync --locked --group dev --extra web
       - name: ty check
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: uv run --no-sync ty check src/repo_ffwd/
+        run: just typecheck
       - name: import-linter (HEX-30)
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: uv run --no-sync lint-imports
+        run: just lint-imports
       - name: tach (HEX-31)
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: uv run --no-sync tach check
+        run: just tach
 
   # ITM-030 - test matrix: ubuntu + macOS x py3.13 (decided round 3);
   # windows added alongside the platform-native default paths (REC-24).
@@ -260,6 +266,8 @@ jobs:
     permissions:
       contents: read
       id-token: write  # OIDC for tokenless Codecov upload (public repo)
+    env:
+      UV_NO_SYNC: "1"
     strategy:
       fail-fast: false  # see all failures, not just the first (round-3)
       matrix:
@@ -275,6 +283,8 @@ jobs:
         uses: astral-sh/setup-uv@v10.4.1
         with:
           python-version: ${{ matrix.python-version }}
+      - name: Install just
+        uses: extractions/setup-just@v4
       - name: Sync dev env
         run: uv sync --locked --group dev --extra web  # PEP 735; web extra covers web/
       # Coverage runs only on the one matrix cell that uploads it. Every other
@@ -297,11 +307,11 @@ jobs:
         # coverage is on via [tool.coverage.run] (ADR-0019). xdist + pytest-cov
         # combine coverage from all workers automatically.
         run: >-
-          uv run --no-sync pytest -m "not live" -n auto
+          just test-ci
           --cov=repo_ffwd --cov-report=xml
       - name: Run tests
         if: ${{ !(matrix.os == 'ubuntu' && matrix.python-version == '3.13') }}
-        run: uv run --no-sync pytest -m "not live" -n auto
+        run: just test-ci
       - name: Upload coverage to Codecov
         # Only the Ubuntu matrix cell uploads coverage.
         # use_oidc: tokenless upload (public repo). Requires `id-token: write`.
@@ -325,18 +335,20 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     permissions:
       contents: read
+    env:
+      UV_NO_SYNC: "1"
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.1
         with:
           python-version: "3.13"
+      - name: Install just
+        uses: extractions/setup-just@v4
       - name: Sync dev env with the otel extra
         run: uv sync --locked --group dev --extra web --extra otel
       - name: Run tracing-relevant tests
-        run: >-
-          uv run --no-sync pytest -m "not live" -n auto
-          tests/web tests/core/test_logging.py
+        run: just test-otel
 
   # WL-004 - build + install smoke test. Catches packaging breakage (missing
   # files, broken entry point, bad metadata) at PR time instead of at the
@@ -353,20 +365,18 @@ jobs:
       needs.changes.outputs.release == 'true'
     permissions:
       contents: read
+    env:
+      UV_NO_SYNC: "1"
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.1
-      - name: Build sdist + wheel
-        run: uv build
+      - name: Install just
+        uses: extractions/setup-just@v4
       - name: Sync locked dev tools
         run: uv sync --locked --only-group dev
-      - name: Check dist metadata (twine)
-        run: uv run --no-sync twine check dist/*
-      - name: Smoke test wheel install
-        run: uvx --from "$(ls dist/*.whl)" repo_ffwd --version
-      - name: Smoke test sdist install
-        run: uvx --from "$(ls dist/*.tar.gz)" repo_ffwd --version
+      - name: Build, check metadata, and smoke-test wheel and sdist
+        run: just build-smoke
 
   # WL-006 - single gate for branch protection. Require ONLY this check;
   # job renames/additions then never desync the required-checks list.
