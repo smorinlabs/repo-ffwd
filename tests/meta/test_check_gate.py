@@ -28,6 +28,7 @@ def _recipes():
         check=True,
         capture_output=True,
         text=True,
+        encoding="utf-8",
     )
     return json.loads(dump.stdout)["recipes"]
 
@@ -67,6 +68,7 @@ def _run_runner(tmp_path, files):
         check=False,
         capture_output=True,
         text=True,
+        encoding="utf-8",
     )
 
 
