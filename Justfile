@@ -223,9 +223,14 @@ alias ft := format-toml
 # Check TOML formatting without modifying files
 [group('dev')]
 @check-toml:
-    taplo check *.toml --config .taplo.toml
+    taplo check '**/*.toml' --config .taplo.toml
 
 alias ct := check-toml
+
+# Check Python formatting without modifying files
+[group('dev')]
+@format-check:
+    uv run ruff format --check .
 
 # Run linter (code style and quality checks)
 [group('dev')]
@@ -237,6 +242,11 @@ alias ct := check-toml
     uv run ruff format --check .
 
 alias l := lint
+
+# Run Bandit static security scan
+[group('dev')]
+@bandit *args:
+    uv run bandit -r {{py_package_path}}/ -c pyproject.toml {{args}}
 
 # Run type checker
 [group('dev')]
@@ -269,6 +279,11 @@ alias li := lint-imports
     uv run --extra web pytest {{options}}
 
 alias t := test
+
+# Run CI/local-parity pytest suite (includes slow tests, excludes live tests)
+[group('test'), group('dev')]
+@test-ci *options:
+    uv run --extra web pytest -m "not live" -n auto {{options}}
 
 # Exercise the release generator against temporary Git histories and a fake API
 [group('test'), group('dev')]
@@ -314,6 +329,67 @@ serve host="127.0.0.1" port="8000":
 [group('test'), group('dev')]
 @test-web *options:
     uv run --extra web pytest tests/web -m "" {{options}}
+
+# Run OTel tracing tests (web + core logging with otel extra)
+[group('test'), group('dev')]
+@test-otel *options:
+    uv run --extra web --extra otel pytest -m "not live" -n auto tests/web tests/core/test_logging.py {{options}}
+
+# Build wheel + sdist, verify metadata with twine, and smoke-test installs
+[group('build'), group('test')]
+build-smoke:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    uv build --out-dir "$tmp/dist"
+    uv run twine check "$tmp"/dist/*
+    whl="$(ls "$tmp"/dist/*.whl)"
+    sdist="$(ls "$tmp"/dist/*.tar.gz)"
+    uvx --from "$whl" {{app_name}} --version
+    uvx --from "$sdist" {{app_name}} --version
+
+# Extract the base-branch OpenAPI snapshot for api-contract diffing
+[group('build'), group('dev')]
+extract-base-openapi base_ref="main" out="base-openapi.json":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    git fetch origin "{{base_ref}}" --depth=1
+    spec="origin/{{base_ref}}:docs/api/openapi.json"
+    if git show "$spec" > "{{out}}" 2>/dev/null; then
+        echo "base spec extracted"
+    else
+        printf '%s' '{"openapi":"3.1.0","info":{"title":"x","version":"0"},"paths":{}}' > "{{out}}"
+    fi
+
+# Check committed OpenAPI snapshot for breaking changes against origin/main
+[group('dev'), group('pre-commit')]
+api-contract:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ ! -f docs/api/openapi.json ]; then
+        echo "INFO: docs/api/openapi.json not present; skipping api-contract"
+        exit 0
+    fi
+    if git rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
+        if git diff --quiet origin/main...HEAD -- docs/api/openapi.json \
+            && git diff --quiet -- docs/api/openapi.json; then
+            echo "[ci-local] SKIP (docs/api/openapi.json unchanged): api-contract"
+            exit 0
+        fi
+    fi
+    if ! command -v oasdiff >/dev/null 2>&1; then
+        echo "FAIL: oasdiff is not installed — install via: brew install oasdiff" >&2
+        exit 1
+    fi
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    if git cat-file -e origin/main:docs/api/openapi.json 2>/dev/null; then
+        git show origin/main:docs/api/openapi.json > "$tmp/base-openapi.json"
+    else
+        printf '%s' '{"openapi":"3.1.0","info":{"title":"x","version":"0"},"paths":{}}' > "$tmp/base-openapi.json"
+    fi
+    oasdiff breaking "$tmp/base-openapi.json" docs/api/openapi.json --fail-on ERR
 
 # Regenerate the committed OpenAPI snapshot (WEB-51). Run after ANY route
 # change — tests/web/test_openapi_snapshot.py fails until you do.
@@ -459,6 +535,15 @@ debug-info:
 @docs target="html":
     uv run --group docs sphinx-build -M {{target}} docs/source docs/build
 
+# Build Sphinx documentation into a temporary directory with warnings as errors
+[group('docs'), group('dev')]
+docs-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out="$(mktemp -d)"
+    trap 'rm -rf "$out"' EXIT
+    uv run --group docs sphinx-build -W -b html docs/source "$out"
+
 # Run documentation server with hot reloading
 [group('docs'), group('run'), group('dev')]
 @docs-dev:
@@ -499,8 +584,18 @@ install-actionlint:
 
 # Run gitleaks. Use `just check-gitleaks staged` for pre-commit-style checks.
 [group('dev'), group('pre-commit')]
-check-gitleaks mode="full":
-    bash scripts/check-gitleaks.sh {{mode}}
+check-gitleaks mode="range":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! command -v gitleaks >/dev/null 2>&1; then
+        echo "FAIL: gitleaks is not installed — run: bash scripts/install-gitleaks.sh" >&2
+        exit 1
+    fi
+    case "{{mode}}" in
+        --staged|staged) bash scripts/check-gitleaks.sh --staged ;;
+        --range|range|full|--full) bash scripts/check-gitleaks.sh --range ;;
+        *) echo "Unsupported check-gitleaks mode: {{mode}} (use range or staged)" >&2; exit 2 ;;
+    esac
 
 # Create a test repository from a PR
 [group('workflow')]
@@ -774,15 +869,15 @@ install-yamlfmt:
     uv run yamllint -c .yamllint .
 
 [group('dev')]
-@check-yaml:
+@check-yaml *args:
     echo "✅ Checking YAML formatting..."
-    uv run yamllint -c .yamllint .
+    uv run yamllint -c .yamllint {{args}} .
     echo "YAML files are properly linted!"
 
 [group('dev')]
 @check-spelling:
     echo "🔍 Checking spelling..."
-    uv run codespell .
+    uv run codespell --toml pyproject.toml
 
 [group('dev')]
 @check-editorconfig:
@@ -798,3 +893,158 @@ install-shellcheck:
 [group('dev'), group('pre-commit')]
 check-shell:
     bash scripts/check-shell.sh
+
+# Lint GitHub Actions workflows with actionlint and embedded ShellCheck.
+[group('dev'), group('pre-commit')]
+check-workflows:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! command -v actionlint >/dev/null 2>&1; then
+        echo "FAIL: actionlint is not installed — run: just install-actionlint" >&2
+        exit 1
+    fi
+    if ! command -v shellcheck >/dev/null 2>&1; then
+        echo "FAIL: shellcheck is not installed — run: just install-shellcheck" >&2
+        exit 1
+    fi
+    actionlint
+
+# Reject newly added files over 1 MB outside docs/assets/.
+[group('dev'), group('pre-commit')]
+check-large-files:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    threshold=1048576
+    allow="docs/assets/"
+    failed=0
+    base_sha="$(git merge-base origin/main HEAD 2>/dev/null || true)"
+    check_file() {
+        local file="$1"
+        [ -f "$file" ] || return 0
+        case "$file" in "${allow}"*) return 0 ;; esac
+        local size
+        size="$(wc -c < "$file" | tr -d ' ')"
+        if [ "$size" -gt "$threshold" ]; then
+            echo "FAIL: $file is $size bytes (>${threshold}); not under ${allow}" >&2
+            failed=1
+        fi
+    }
+    if [ -n "$base_sha" ]; then
+        while IFS= read -r -d '' file; do
+            check_file "$file"
+        done < <(git diff -z --name-only --diff-filter=A "${base_sha}...HEAD" || true)
+    else
+        echo "INFO: no origin/main base ref; skipping committed-range large-file check"
+    fi
+    while IFS= read -r -d '' file; do
+        check_file "$file"
+    done < <(git ls-files -z --modified --others --exclude-standard)
+    [ "$failed" -eq 0 ]
+    echo "PASS: no new files over 1 MB outside ${allow}"
+
+# Verify press identity cleanliness via hermetic self-press.
+[group('dev'), group('pre-commit')]
+press-verify:
+    uv run --locked press verify
+
+# Run local CI parity checks for the current OS (override via LOCAL_CI_OS_OVERRIDE=Linux|Darwin; pass --dry-run to preview)
+[group('workflow')]
+[positional-arguments]
+ci-local *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dry_run=0
+    for arg in "$@"; do
+        case "$arg" in
+            --dry-run) dry_run=1 ;;
+            *) echo "Unknown option for ci-local: $arg (supported: --dry-run)" >&2; exit 2 ;;
+        esac
+    done
+    raw_os="${LOCAL_CI_OS_OVERRIDE:-$(uname -s)}"
+    case "$raw_os" in
+        Darwin|darwin|macOS|macos) target_os="macos" ;;
+        Linux|linux)               target_os="linux" ;;
+        *) echo "Unsupported OS for ci-local: ${raw_os}" >&2; exit 1 ;;
+    esac
+
+    echo "[ci-local] target_os=${target_os} dry_run=${dry_run}"
+
+    run_step() {
+        local label="$1"
+        shift
+        if [ "$dry_run" -eq 1 ]; then
+            printf '[ci-local][dry-run] %s:' "$label"
+            printf ' %q' "$@"
+            printf '\n'
+            return 0
+        fi
+        echo "[ci-local] $label"
+        "$@"
+    }
+
+    require_cmd() {
+        local tool="$1"
+        local hint="$2"
+        if [ "$dry_run" -eq 1 ]; then
+            return 0
+        fi
+        if ! command -v "$tool" >/dev/null 2>&1; then
+            echo "FAIL: missing prerequisite '$tool' — $hint" >&2
+            exit 1
+        fi
+    }
+
+    if [ "$dry_run" -eq 0 ]; then
+        export PATH="$HOME/.local/bin:$HOME/.bun/bin:${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+        require_cmd uv "install uv: https://docs.astral.sh/uv/"
+        require_cmd just "install just: https://just.systems/"
+        require_cmd taplo "run: just install-taplo"
+        require_cmd actionlint "run: just install-actionlint"
+        require_cmd shellcheck "run: just install-shellcheck"
+        require_cmd gitleaks "run: just install-gitleaks"
+        require_cmd bun "run: bash scripts/install-bun.sh"
+        export UV_NO_SYNC=1
+    fi
+
+    # Tree-scanning linters before Sphinx docs-check
+    run_step "lint" just lint
+    run_step "format-check" just format-check
+    run_step "check-toml" just check-toml
+    run_step "check-shell" just check-shell
+    run_step "bandit" just bandit
+    run_step "check-spelling" just check-spelling
+    run_step "check-editorconfig" just check-editorconfig
+    run_step "check-yaml" just check-yaml
+    run_step "check-workflows" just check-workflows
+    run_step "docs-check" just docs-check
+
+    run_step "typecheck" just typecheck
+    run_step "lint-imports" just lint-imports
+    run_step "tach" just tach
+    run_step "test-ci" just test-ci
+    run_step "test-release" just test-release
+    run_step "test-otel" just test-otel
+    run_step "build-smoke" just build-smoke
+    run_step "api-contract" just api-contract
+
+    # PR-gating guards (R4)
+    run_step "check-large-files" just check-large-files
+    run_step "press-verify" just press-verify
+    run_step "check-gitleaks" just check-gitleaks range
+
+    if [ "$dry_run" -eq 1 ]; then
+        echo "[ci-local][dry-run] verify-commits (if commits exist ahead of origin/main): just verify-commits origin/main HEAD"
+    else
+        ahead="$(git rev-list --count origin/main..HEAD 2>/dev/null || echo 0)"
+        if [ "$ahead" -gt 0 ]; then
+            if [ ! -f node_modules/@commitlint/cli/cli.js ]; then
+                echo "FAIL: commitlint missing — run: bun install --frozen-lockfile" >&2
+                exit 1
+            fi
+            run_step "verify-commits ($ahead ahead)" just verify-commits origin/main HEAD
+        else
+            echo "[ci-local] SKIP (0 commits ahead of origin/main): verify-commits"
+        fi
+    fi
+
+    echo "[ci-local] PASS ($target_os)"
