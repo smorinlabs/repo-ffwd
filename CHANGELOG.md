@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.1](https://github.com/smorinlabs/repo-ffwd/compare/v0.2.0...v0.2.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **ci:** preserve pytest positional arguments ([ae95ff8](https://github.com/smorinlabs/repo-ffwd/commit/ae95ff849711095a4b4bd23d89d16441d7f6e8e2))
+* **ci:** sync all extras in ci-local and check staged files ([496bfc2](https://github.com/smorinlabs/repo-ffwd/commit/496bfc27024242988f459037344d34c9b6911865))
+* **muse:** allow replay of retired contributor audit runs ([8287730](https://github.com/smorinlabs/repo-ffwd/commit/82877307b96c03e9c21676b88c9fe49965af5357))
+* **muse:** guard non-string historic model in triage replay ([235af05](https://github.com/smorinlabs/repo-ffwd/commit/235af052c2b878fb1e07e387910e06cf51466a73))
+* **tests:** decode just dump output as utf-8 on Windows ([5f73c4f](https://github.com/smorinlabs/repo-ffwd/commit/5f73c4ff86ebc10f7eb4d90da93a84c1d4171aff))
+
+
+### Dependencies
+
+* **deps:** update astral tooling to uv 0.13.12, ruff 0.17.6, and ty 1.0.0 ([af81807](https://github.com/smorinlabs/repo-ffwd/commit/af81807583a816654c2362c69fa78a214bfbb6f5))
+
 ## [0.2.0](https://github.com/smorinlabs/repo-ffwd/compare/v0.1.0...v0.2.0) (2026-11-26)
 
 
