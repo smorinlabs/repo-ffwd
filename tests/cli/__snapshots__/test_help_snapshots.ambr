@@ -257,6 +257,9 @@
                                     root.  [0<=x<=10]
     --tag TEXT                      Limit listing to configured roots carrying at
                                     least one matching tag.
+    --exclude TEXT                  Repository name, glob pattern, or directory
+                                    path to exclude (repeatable; appended to
+                                    configured excludes).
     --include-worktrees / --no-include-worktrees
                                     Include linked Git worktrees (skipped by
                                     default).
@@ -298,6 +301,9 @@
                                     root.  [0<=x<=10]
     --tag TEXT                      Limit status to configured roots carrying at
                                     least one matching tag.
+    --exclude TEXT                  Repository name, glob pattern, or directory
+                                    path to exclude (repeatable; appended to
+                                    configured excludes).
     --fetch / --no-fetch            Fetch remotes before computing ahead/behind
                                     counts (offline by default).
     --filter [all|dirty|clean|ahead|behind|diverged|local|issues]
@@ -366,6 +372,9 @@
                                     output (use --all to show every repo).
     --tag TEXT                      Limit sync to configured roots carrying at
                                     least one matching tag.
+    --exclude TEXT                  Repository name, glob pattern, or directory
+                                    path to exclude (repeatable; appended to
+                                    configured excludes).
     --include-worktrees / --no-include-worktrees
                                     Include linked Git worktrees (skipped by
                                     default).

@@ -68,6 +68,7 @@ Available on every command (R4.1–R4.4). Exact flag matching is enforced — pr
 | `--dry-run` | — | bool | `false` | No | — | Fetch and plan updates without modifying any branch or working tree (Decision #14) |
 | `--only-changed` | — | bool | config (`true`) | No | `--all` | Text mode hides `up_to_date` repos unless `--all` is passed; JSON always returns all items |
 | `--tag` | — | string | all | Yes | — | Limit to roots carrying at least one matching tag |
+| `--exclude` | — | pattern/path | config | Yes | — | Exclude matching repository names, globs, or directory paths (appended to configured excludes) |
 | `--include-worktrees` | — | bool | config (`false`) | No | `--no-include-worktrees` | Include linked git worktrees (skipped by default) |
 | `--fail-fast` | — | bool | `false` | No | — | Stop scheduling new repos after the first error (Decision #37) |
 
@@ -78,6 +79,7 @@ Available on every command (R4.1–R4.4). Exact flag matching is enforced — pr
 | `--root` | path | from config | Yes | One-off scan root(s) |
 | `--max-depth` | int (≥ 0) | config (`2`) | No | Max directory depth |
 | `--tag` | string | all | Yes | Filter roots by tag |
+| `--exclude` | pattern/path | config | Yes | Exclude matching repository names, globs, or paths (appended to config) |
 | `--include-worktrees` | bool | config (`false`) | No | Show linked worktrees alongside main clones |
 
 ### `repo-ffwd repo status`
@@ -87,6 +89,7 @@ Available on every command (R4.1–R4.4). Exact flag matching is enforced — pr
 | `--root` | path | from config | Yes | — | One-off scan root(s) |
 | `--max-depth` | int (≥ 0) | config (`2`) | No | — | Max directory depth |
 | `--tag` | string | all | Yes | — | Filter roots by tag |
+| `--exclude` | pattern/path | config | Yes | — | Exclude matching repository names, globs, or paths (appended to config) |
 | `--fetch` | bool | `false` | No | `--no-fetch` | Fetch remotes before computing ahead/behind counts |
 | `--filter` | `all\|dirty\|clean\|ahead\|behind\|diverged\|local\|issues` | `all` | Yes | — | Filter repositories by status (OR matching when repeated) |
 | `--detailed` | bool | `false` | No | — | Expanded per-repository breakdown in text and Markdown (JSON unchanged) |

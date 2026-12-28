@@ -299,3 +299,82 @@ def test_config_view_and_doctor_with_roots(runner, tmp_path):
     checks = {c["name"]: c["status"] for c in json.loads(doc_res.output)["checks"]}
     assert checks["git"] == "ok"
     assert checks["roots"] == "ok"
+
+
+def test_repo_commands_cli_exclude_appends_to_config(runner, tmp_path):
+    up_keep, keep_clone = _make_remote_and_clone(tmp_path, "keep")
+    up_skip, skip_clone = _make_remote_and_clone(tmp_path, "self-repo")
+    _make_remote_and_clone(tmp_path, "cfg-ignored")
+
+    # Advance both remotes; make self-repo dirty so syncing it would fail with exit 1.
+    for upstream in (up_keep, up_skip):
+        (upstream / "README.md").write_text("v2\n", encoding="utf-8")
+        _git(upstream, "add", "README.md")
+        _git(upstream, "commit", "-m", "docs: update")
+        _git(upstream, "push")
+    (skip_clone / "README.md").write_text("local edit\n", encoding="utf-8")
+
+    workspace = tmp_path / "workspace"
+    cfg = tmp_path / "cfg.toml"
+    cfg.write_text(
+        "[defaults]\n"
+        'exclude = ["cfg-ignored"]\n\n'
+        "[[roots]]\n"
+        f'path = "{workspace.as_posix()}"\n'
+        "depth = 2\n",
+        encoding="utf-8",
+    )
+
+    # repo list honors both configured excludes and repeatable CLI --exclude.
+    list_res = runner.invoke(
+        cli,
+        [
+            "repo",
+            "list",
+            "--config",
+            str(cfg),
+            "--exclude",
+            "self-repo",
+            "--json",
+        ],
+    )
+    assert list_res.exit_code == 0, list_res.output
+    assert [r["name"] for r in json.loads(list_res.output)["repos"]] == ["keep"]
+
+    # repo status honors path-based --exclude.
+    status_res = runner.invoke(
+        cli,
+        [
+            "repo",
+            "status",
+            "--config",
+            str(cfg),
+            "--exclude",
+            str(skip_clone),
+            "--json",
+        ],
+    )
+    assert status_res.exit_code == 0, status_res.output
+    assert [i["name"] for i in json.loads(status_res.output)["items"]] == ["keep"]
+
+    # repo sync skips excluded dirty repo cleanly (exit 0) while syncing the rest.
+    sync_res = runner.invoke(
+        cli,
+        [
+            "repo",
+            "sync",
+            "--config",
+            str(cfg),
+            "--exclude",
+            "self-repo",
+            "--no-input",
+            "--json",
+        ],
+    )
+    assert sync_res.exit_code == 0, sync_res.output
+    payload = json.loads(sync_res.output)
+    assert [(i["name"], i["outcome"]) for i in payload["items"]] == [
+        ("keep", "updated")
+    ]
+    assert (keep_clone / "README.md").read_text(encoding="utf-8") == "v2\n"
+    assert (skip_clone / "README.md").read_text(encoding="utf-8") == "local edit\n"

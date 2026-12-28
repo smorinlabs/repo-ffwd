@@ -20,6 +20,7 @@
 """Depth-bounded repository discovery with deduplication and exclude rules."""
 
 from collections import deque
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -28,6 +29,8 @@ import pathspec
 from repo_ffwd.core.models import DiscoveredRepo, RemoteProtocol
 from repo_ffwd.core.ports import GitPort
 from repo_ffwd.core.settings import RootConfig
+
+_GLOB_CHARS: frozenset[str] = frozenset("*?[")
 
 
 @dataclass
@@ -53,8 +56,60 @@ def classify_remote_protocol(url: str | None) -> RemoteProtocol:
     return "local"
 
 
+def _split_excludes(
+    raw_excludes: Sequence[str] | None,
+) -> tuple[list[str], set[Path]]:
+    """Split extra exclude values into gitignore patterns and resolved paths."""
+    patterns: list[str] = []
+    paths: set[Path] = set()
+    for raw in raw_excludes or ():
+        entry = raw.strip()
+        if not entry:
+            continue
+        has_glob = any(ch in _GLOB_CHARS for ch in entry)
+        if entry in {".", "..", "~"} or entry.startswith(
+            ("~/", "~\\", "./", "../", ".\\", "..\\")
+        ):
+            candidate = Path(entry).expanduser()
+            if not has_glob or candidate.exists():
+                paths.add(candidate.resolve())
+            else:
+                patterns.append(entry)
+            continue
+        p = Path(entry)
+        if p.is_absolute():
+            if p.exists():
+                paths.add(p.resolve())
+                continue
+            if not has_glob:
+                paths.add(p.resolve())
+            # Keep as pattern too so root-anchored gitignore rules like `/foo`
+            # still match `<root>/foo` when `/foo` is not a filesystem path.
+            patterns.append(entry)
+            continue
+        trimmed = entry.rstrip("/\\")
+        if "/" in trimmed or "\\" in trimmed:
+            candidate = p.expanduser()
+            if candidate.exists():
+                paths.add(candidate.resolve())
+                if has_glob:
+                    continue
+        patterns.append(entry)
+    return patterns, paths
+
+
+def _is_excluded_path(path: Path, excluded_paths: set[Path]) -> bool:
+    if not excluded_paths:
+        return False
+    return any(
+        path == target or path.is_relative_to(target) for target in excluded_paths
+    )
+
+
 def _build_ignore_spec(
-    root_dir: Path, global_excludes: list[str], root_excludes: list[str]
+    root_dir: Path,
+    global_excludes: list[str],
+    root_excludes: list[str],
 ) -> pathspec.PathSpec | None:
     patterns: list[str] = [*global_excludes, *root_excludes]
     repoignore = root_dir / ".repoignore"
@@ -68,15 +123,10 @@ def _build_ignore_spec(
     return pathspec.PathSpec.from_lines("gitignore", patterns)
 
 
-def _is_excluded(spec: pathspec.PathSpec | None, rel_posix: str, name: str) -> bool:
+def _is_excluded(spec: pathspec.PathSpec | None, rel_posix: str) -> bool:
     if spec is None:
         return False
-    return (
-        spec.match_file(rel_posix)
-        or spec.match_file(f"{rel_posix}/")
-        or spec.match_file(name)
-        or spec.match_file(f"{name}/")
-    )
+    return spec.match_file(f"{rel_posix}/")
 
 
 def _select_remote(git: GitPort, repo_path: Path, preferred: str) -> str | None:
@@ -96,6 +146,7 @@ def discover_repositories(
     git: GitPort,
     default_depth: int = 2,
     global_excludes: list[str] | None = None,
+    extra_excludes: Sequence[str] | None = None,
     include_worktrees: bool = False,
     tags: list[str] | None = None,
     preferred_remote: str = "origin",
@@ -109,9 +160,25 @@ def discover_repositories(
     - Deduplicates by resolved realpath *and* (when ``include_worktrees=False``)
       by ``git --git-common-dir`` so overlapping roots, symlinks, and linked
       worktrees never trigger duplicate fetches.
+    - Honors ``global_excludes``, per-root excludes, ``.repoignore``, and
+      ``extra_excludes`` (CLI ``--exclude`` patterns or filesystem paths,
+      evaluated as an additive exclusion layer that cannot re-include
+      repositories excluded by config or ``.repoignore``).
     - Returns deterministic ordering by ``(root_index, relative_path)``.
     """
     excludes = list(global_excludes or [])
+    extra_patterns, excluded_paths = _split_excludes(extra_excludes)
+    cli_spec = (
+        pathspec.PathSpec.from_lines("gitignore", extra_patterns)
+        if extra_patterns
+        else None
+    )
+    unanchored_cli_patterns = [p for p in extra_patterns if not p.startswith("/")]
+    cli_root_spec = (
+        pathspec.PathSpec.from_lines("gitignore", unanchored_cli_patterns)
+        if unanchored_cli_patterns
+        else None
+    )
     tag_filter = set(tags or [])
 
     seen_realpaths: set[Path] = set()
@@ -126,9 +193,13 @@ def discover_repositories(
         root_dir = Path(root_cfg.path).expanduser().resolve()
         if not root_dir.is_dir():
             continue
+        if _is_excluded_path(root_dir, excluded_paths):
+            continue
+        if (root_dir / ".git").exists() and _is_excluded(cli_root_spec, root_dir.name):
+            continue
         roots_scanned.append(str(root_dir))
         max_depth = root_cfg.depth if root_cfg.depth is not None else default_depth
-        spec = _build_ignore_spec(root_dir, excludes, root_cfg.exclude)
+        config_spec = _build_ignore_spec(root_dir, excludes, root_cfg.exclude)
 
         queue: deque[tuple[Path, int]] = deque([(root_dir, 0)])
         visited_walk: set[Path] = set()
@@ -139,6 +210,8 @@ def discover_repositories(
             if real in visited_walk:
                 continue
             visited_walk.add(real)
+            if _is_excluded_path(real, excluded_paths):
+                continue
 
             dotgit = current / ".git"
             if dotgit.exists():
@@ -197,7 +270,13 @@ def discover_repositories(
                 if not child.is_dir():
                     continue
                 rel_posix = child.relative_to(root_dir).as_posix()
-                if _is_excluded(spec, rel_posix, child.name):
+                if _is_excluded(config_spec, rel_posix) or _is_excluded(
+                    cli_spec, rel_posix
+                ):
+                    continue
+                if excluded_paths and _is_excluded_path(
+                    child.resolve(), excluded_paths
+                ):
                     continue
                 queue.append((child, depth + 1))
 

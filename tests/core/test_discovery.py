@@ -138,3 +138,153 @@ def test_discovery_honors_excludes_repoignore_and_tags(tmp_path):
         tags=["primary"],
     )
     assert [r.name for r in filtered_hit.repos] == ["keep"]
+
+
+def test_discovery_extra_excludes_patterns_and_paths(tmp_path, monkeypatch):
+    git = SubprocessGitAdapter()
+    alpha = _init_repo(tmp_path / "alpha")
+    beta = _init_repo(tmp_path / "beta")
+    _init_repo(tmp_path / "scratch-one")
+    _init_repo(tmp_path / "group" / "gamma")
+    _init_repo(tmp_path / "group" / "delta")
+    _init_repo(tmp_path / "_archive" / "old")
+
+    # Symlink pointing at beta should also be excluded when beta's path is excluded.
+    beta_link = tmp_path / "beta-link"
+    beta_link.symlink_to(beta)
+
+    roots = [RootConfig(path=str(tmp_path))]
+
+    # Name, glob, and root-relative pattern append to global_excludes without replacing.
+    res_patterns = discover_repositories(
+        roots,
+        git=git,
+        default_depth=2,
+        global_excludes=["_archive"],
+        extra_excludes=["beta", "beta-link", "scratch-*", "group/delta", "  ", ""],
+    )
+    assert [r.relative_path for r in res_patterns.repos] == ["alpha", "group/gamma"]
+
+    # Absolute path excludes both the target repo and symlinks resolving to it,
+    # and excluding a parent directory skips all repos underneath it.
+    res_paths = discover_repositories(
+        roots,
+        git=git,
+        default_depth=2,
+        global_excludes=["_archive"],
+        extra_excludes=[str(beta), str(tmp_path / "group")],
+    )
+    assert [r.relative_path for r in res_paths.repos] == ["alpha", "scratch-one"]
+
+    # Tilde path expansion works against $HOME (POSIX) and $USERPROFILE (Windows).
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    res_tilde = discover_repositories(
+        roots,
+        git=git,
+        default_depth=2,
+        global_excludes=["_archive"],
+        extra_excludes=["~/alpha", "~/group"],
+    )
+    assert [r.relative_path for r in res_tilde.repos] == ["beta", "scratch-one"]
+
+    # Explicit relative paths (`.` and `./...`) resolve from current working directory.
+    monkeypatch.chdir(alpha)
+    res_dot = discover_repositories(
+        roots,
+        git=git,
+        default_depth=2,
+        global_excludes=["_archive"],
+        extra_excludes=[".", "../group"],
+    )
+    assert [r.relative_path for r in res_dot.repos] == ["beta", "scratch-one"]
+
+    # Direct root checkouts (depth=0) respect extra_excludes by name or path,
+    # while default hidden-dir excludes do not drop an explicitly requested hidden root.
+    hidden_root = _init_repo(tmp_path / ".dotfiles")
+    res_direct = discover_repositories(
+        [
+            RootConfig(path=str(alpha), depth=0),
+            RootConfig(path=str(beta), depth=0),
+            RootConfig(path=str(hidden_root), depth=0),
+        ],
+        git=git,
+        default_depth=2,
+        global_excludes=[".*"],
+        extra_excludes=["alpha", str(beta)],
+    )
+    assert [r.name for r in res_direct.repos] == [".dotfiles"]
+
+
+def test_discovery_extra_excludes_edge_cases(tmp_path, monkeypatch):
+    git = SubprocessGitAdapter()
+    # 1. Container scan root whose basename matches a root-anchored or bare pattern
+    #    must NOT skip the whole scan folder.
+    scan_root = tmp_path / "scratch"
+    _init_repo(scan_root / "keep")
+    _init_repo(scan_root / "scratch")
+    _init_repo(scan_root / "group" / "scratch")
+
+    res_anchored = discover_repositories(
+        [RootConfig(path=str(scan_root))],
+        git=git,
+        default_depth=2,
+        extra_excludes=["/scratch"],
+    )
+    assert [r.relative_path for r in res_anchored.repos] == [
+        "group/scratch",
+        "keep",
+    ]
+
+    res_bare = discover_repositories(
+        [RootConfig(path=str(scan_root))],
+        git=git,
+        default_depth=2,
+        extra_excludes=["scratch"],
+    )
+    assert [r.relative_path for r in res_bare.repos] == ["keep"]
+
+    # 2. CLI `--exclude` is strictly additive: `!private` cannot re-include a repo
+    #    excluded by config or `.repoignore`.
+    _init_repo(scan_root / "private")
+    res_no_override = discover_repositories(
+        [RootConfig(path=str(scan_root))],
+        git=git,
+        default_depth=2,
+        global_excludes=["private"],
+        extra_excludes=["!private"],
+    )
+    assert "private" not in [r.name for r in res_no_override.repos]
+
+    # 3. Path-specific negation within the same layer (config / `.repoignore`) works.
+    _init_repo(scan_root / "delta")
+    _init_repo(scan_root / "group" / "delta")
+    res_config_neg = discover_repositories(
+        [RootConfig(path=str(scan_root), exclude=["!group/delta/"])],
+        git=git,
+        default_depth=2,
+        global_excludes=["delta"],
+    )
+    assert "delta" not in [r.relative_path for r in res_config_neg.repos]
+    assert "group/delta" in [r.relative_path for r in res_config_neg.repos]
+
+    # 4. Existing literal filesystem paths containing glob metacharacters (`[1]`)
+    #    are excluded across absolute, `./`, and `~/` forms.
+    bracket_repo = _init_repo(scan_root / "repo[1]")
+    for form_setup in ("abs", "dot", "tilde"):
+        if form_setup == "abs":
+            arg = str(bracket_repo)
+        elif form_setup == "dot":
+            monkeypatch.chdir(scan_root)
+            arg = "./repo[1]"
+        else:
+            monkeypatch.setenv("HOME", str(scan_root))
+            monkeypatch.setenv("USERPROFILE", str(scan_root))
+            arg = "~/repo[1]"
+        res_bracket = discover_repositories(
+            [RootConfig(path=str(scan_root))],
+            git=git,
+            default_depth=2,
+            extra_excludes=[arg],
+        )
+        assert "repo[1]" not in [r.name for r in res_bracket.repos]
