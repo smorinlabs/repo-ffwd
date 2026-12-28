@@ -80,9 +80,9 @@ repo-ffwd doctor
 
 ## Commands
 
-- `repo-ffwd repo sync` — Fetch and fast-forward default branches in parallel (`--root`, `--max-depth`, `--concurrency`, `--timeout`, `--autostash`, `--dry-run`, `--all`, `--tag`, `--fail-fast`)
-- `repo-ffwd repo list` — Offline discovery preview
-- `repo-ffwd repo status` — Read-only branch, sync state, dirty, and ahead/behind status (`--fetch`, repeatable `--filter`, `--detailed`, `--legend`)
+- `repo-ffwd repo sync` — Fetch and fast-forward default branches in parallel (`--root`, `--max-depth`, `--concurrency`, `--timeout`, `--autostash`, `--dry-run`, `--all`, `--tag`, `--exclude`, `--fail-fast`)
+- `repo-ffwd repo list` — Offline discovery preview (`--root`, `--max-depth`, `--tag`, `--exclude`)
+- `repo-ffwd repo status` — Read-only branch, sync state, dirty, and ahead/behind status (`--fetch`, repeatable `--filter`, `--exclude`, `--detailed`, `--legend`)
 - `repo-ffwd config init | view | path | get | set` — Configuration management
 - `repo-ffwd doctor` — Check Python, `git`, config file, and configured roots
 - `repo-ffwd completion bash|zsh|fish` — Shell completions

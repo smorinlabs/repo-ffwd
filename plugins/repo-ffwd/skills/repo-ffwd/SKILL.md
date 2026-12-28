@@ -40,6 +40,7 @@ Common variations:
 
 - **Preview without mutating:** `repo-ffwd repo sync --dry-run --json --no-input`
 - **Target one configured group:** `repo-ffwd repo sync --tag <tag> --json --no-input`
+- **Exclude specific repos/paths for one run:** `repo-ffwd repo sync --exclude <name-or-path> --json --no-input`
 - **One-off root directory:** `repo-ffwd repo sync --root <path> --max-depth 2 --json --no-input`
 - **Tune parallelism / timeout:** `repo-ffwd repo sync --concurrency 8 --timeout 90 --json --no-input`
 - **Opt-in conditional AutoStash:** `repo-ffwd repo sync --autostash --json --no-input`

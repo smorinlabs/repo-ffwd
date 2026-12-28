@@ -166,6 +166,15 @@ def repo_group() -> None:
     help="Limit sync to configured roots carrying at least one matching tag.",
 )
 @click.option(
+    "--exclude",
+    "excludes",
+    multiple=True,
+    help=(
+        "Repository name, glob pattern, or directory path to exclude "
+        "(repeatable; appended to configured excludes)."
+    ),
+)
+@click.option(
     "--include-worktrees/--no-include-worktrees",
     default=None,
     help="Include linked Git worktrees (skipped by default).",
@@ -188,6 +197,7 @@ def repo_sync(
     dry_run: bool,
     only_changed: bool | None,
     tags: tuple[str, ...],
+    excludes: tuple[str, ...],
     include_worktrees: bool | None,
     fail_fast: bool,
 ) -> None:
@@ -252,6 +262,7 @@ def repo_sync(
             resolved_roots,
             default_depth=eff_depth,
             global_excludes=settings.defaults.exclude,
+            extra_excludes=list(excludes),
             include_worktrees=eff_worktrees,
             tags=list(tags),
             preferred_remote=settings.sync.remote,
@@ -310,6 +321,15 @@ def repo_sync(
     help="Limit listing to configured roots carrying at least one matching tag.",
 )
 @click.option(
+    "--exclude",
+    "excludes",
+    multiple=True,
+    help=(
+        "Repository name, glob pattern, or directory path to exclude "
+        "(repeatable; appended to configured excludes)."
+    ),
+)
+@click.option(
     "--include-worktrees/--no-include-worktrees",
     default=None,
     help="Include linked Git worktrees (skipped by default).",
@@ -320,6 +340,7 @@ def repo_list(
     roots: tuple[str, ...],
     max_depth: int | None,
     tags: tuple[str, ...],
+    excludes: tuple[str, ...],
     include_worktrees: bool | None,
 ) -> None:
     """List discovered Git repositories without making network calls.
@@ -342,6 +363,7 @@ def repo_list(
         resolved_roots,
         default_depth=eff_depth,
         global_excludes=settings.defaults.exclude,
+        extra_excludes=list(excludes),
         include_worktrees=eff_worktrees,
         tags=list(tags),
         preferred_remote=settings.sync.remote,
@@ -404,6 +426,15 @@ def _status_legend_panel() -> Panel:
     help="Limit status to configured roots carrying at least one matching tag.",
 )
 @click.option(
+    "--exclude",
+    "excludes",
+    multiple=True,
+    help=(
+        "Repository name, glob pattern, or directory path to exclude "
+        "(repeatable; appended to configured excludes)."
+    ),
+)
+@click.option(
     "--fetch/--no-fetch",
     default=False,
     help="Fetch remotes before computing ahead/behind counts (offline by default).",
@@ -455,6 +486,7 @@ def repo_status(
     roots: tuple[str, ...],
     max_depth: int | None,
     tags: tuple[str, ...],
+    excludes: tuple[str, ...],
     fetch: bool,
     filters: tuple[str, ...],
     detailed: bool,
@@ -494,6 +526,7 @@ def repo_status(
         resolved_roots,
         default_depth=eff_depth,
         global_excludes=settings.defaults.exclude,
+        extra_excludes=list(excludes),
         include_worktrees=eff_worktrees,
         tags=list(tags),
         preferred_remote=settings.sync.remote,
