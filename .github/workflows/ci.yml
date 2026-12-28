@@ -166,7 +166,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
       - name: Install just
         uses: extractions/setup-just@v4
       # `just install-taplo` downloads the upstream pre-built binary
@@ -234,7 +234,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
       - name: Install just
         uses: extractions/setup-just@v4
       - name: Sync dev env (ty and the graph builds need project deps)
@@ -280,7 +280,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install just
@@ -340,7 +340,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.13"
       - name: Install just
@@ -370,7 +370,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
       - name: Install just
         uses: extractions/setup-just@v4
       - name: Sync locked dev tools
