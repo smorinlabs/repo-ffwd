@@ -70,25 +70,31 @@ def _split_excludes(
         if entry in {".", "..", "~"} or entry.startswith(
             ("~/", "~\\", "./", "../", ".\\", "..\\")
         ):
-            if not has_glob:
-                paths.add(Path(entry).expanduser().resolve())
+            candidate = Path(entry).expanduser()
+            if not has_glob or candidate.exists():
+                paths.add(candidate.resolve())
             else:
                 patterns.append(entry)
             continue
         p = Path(entry)
         if p.is_absolute():
+            if p.exists():
+                paths.add(p.resolve())
+                continue
             if not has_glob:
                 paths.add(p.resolve())
             # Keep as pattern too so root-anchored gitignore rules like `/foo`
             # still match `<root>/foo` when `/foo` is not a filesystem path.
             patterns.append(entry)
             continue
-        patterns.append(entry)
         trimmed = entry.rstrip("/\\")
-        if not has_glob and ("/" in trimmed or "\\" in trimmed):
+        if "/" in trimmed or "\\" in trimmed:
             candidate = p.expanduser()
             if candidate.exists():
                 paths.add(candidate.resolve())
+                if has_glob:
+                    continue
+        patterns.append(entry)
     return patterns, paths
 
 
@@ -104,7 +110,6 @@ def _build_ignore_spec(
     root_dir: Path,
     global_excludes: list[str],
     root_excludes: list[str],
-    extra_patterns: list[str] | None = None,
 ) -> pathspec.PathSpec | None:
     patterns: list[str] = [*global_excludes, *root_excludes]
     repoignore = root_dir / ".repoignore"
@@ -113,22 +118,15 @@ def _build_ignore_spec(
             patterns.extend(repoignore.read_text(encoding="utf-8").splitlines())
         except OSError:
             pass
-    if extra_patterns:
-        patterns.extend(extra_patterns)
     if not patterns:
         return None
     return pathspec.PathSpec.from_lines("gitignore", patterns)
 
 
-def _is_excluded(spec: pathspec.PathSpec | None, rel_posix: str, name: str) -> bool:
+def _is_excluded(spec: pathspec.PathSpec | None, rel_posix: str) -> bool:
     if spec is None:
         return False
-    return (
-        spec.match_file(rel_posix)
-        or spec.match_file(f"{rel_posix}/")
-        or spec.match_file(name)
-        or spec.match_file(f"{name}/")
-    )
+    return spec.match_file(f"{rel_posix}/")
 
 
 def _select_remote(git: GitPort, repo_path: Path, preferred: str) -> str | None:
@@ -164,7 +162,8 @@ def discover_repositories(
       worktrees never trigger duplicate fetches.
     - Honors ``global_excludes``, per-root excludes, ``.repoignore``, and
       ``extra_excludes`` (CLI ``--exclude`` patterns or filesystem paths,
-      applied with highest precedence including against direct root checkouts).
+      evaluated as an additive exclusion layer that cannot re-include
+      repositories excluded by config or ``.repoignore``).
     - Returns deterministic ordering by ``(root_index, relative_path)``.
     """
     excludes = list(global_excludes or [])
@@ -172,6 +171,12 @@ def discover_repositories(
     cli_spec = (
         pathspec.PathSpec.from_lines("gitignore", extra_patterns)
         if extra_patterns
+        else None
+    )
+    unanchored_cli_patterns = [p for p in extra_patterns if not p.startswith("/")]
+    cli_root_spec = (
+        pathspec.PathSpec.from_lines("gitignore", unanchored_cli_patterns)
+        if unanchored_cli_patterns
         else None
     )
     tag_filter = set(tags or [])
@@ -188,13 +193,13 @@ def discover_repositories(
         root_dir = Path(root_cfg.path).expanduser().resolve()
         if not root_dir.is_dir():
             continue
-        if _is_excluded_path(root_dir, excluded_paths) or _is_excluded(
-            cli_spec, root_dir.name, root_dir.name
-        ):
+        if _is_excluded_path(root_dir, excluded_paths):
+            continue
+        if (root_dir / ".git").exists() and _is_excluded(cli_root_spec, root_dir.name):
             continue
         roots_scanned.append(str(root_dir))
         max_depth = root_cfg.depth if root_cfg.depth is not None else default_depth
-        spec = _build_ignore_spec(root_dir, excludes, root_cfg.exclude, extra_patterns)
+        config_spec = _build_ignore_spec(root_dir, excludes, root_cfg.exclude)
 
         queue: deque[tuple[Path, int]] = deque([(root_dir, 0)])
         visited_walk: set[Path] = set()
@@ -265,7 +270,9 @@ def discover_repositories(
                 if not child.is_dir():
                     continue
                 rel_posix = child.relative_to(root_dir).as_posix()
-                if _is_excluded(spec, rel_posix, child.name):
+                if _is_excluded(config_spec, rel_posix) or _is_excluded(
+                    cli_spec, rel_posix
+                ):
                     continue
                 if excluded_paths and _is_excluded_path(
                     child.resolve(), excluded_paths
