@@ -295,7 +295,6 @@ def test_bootstrap_acceptance_skips_release_please_pull_requests():
 @pytest.mark.parametrize(
     ("workflow", "job"),
     [
-        ("press-verify.yml", None),
         ("template-receipt-guard.yml", None),
         ("claude-code-review.yml", None),
         ("dependency-review.yml", None),

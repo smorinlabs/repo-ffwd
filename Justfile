@@ -943,11 +943,6 @@ check-large-files:
     [ "$failed" -eq 0 ]
     echo "PASS: no new files over 1 MB outside ${allow}"
 
-# Verify press identity cleanliness via hermetic self-press.
-[group('dev'), group('pre-commit')]
-press-verify:
-    uv run --locked press verify
-
 # Run local CI parity checks for the current OS (override via LOCAL_CI_OS_OVERRIDE=Linux|Darwin; pass --dry-run to preview)
 [group('workflow')]
 [positional-arguments]
@@ -1031,7 +1026,6 @@ ci-local *args:
 
     # PR-gating guards (R4)
     run_step "check-large-files" just check-large-files
-    run_step "press-verify" just press-verify
     run_step "check-gitleaks" just check-gitleaks range
 
     if [ "$dry_run" -eq 1 ]; then
