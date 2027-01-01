@@ -1894,7 +1894,6 @@ dev = [
     { name = "schemathesis" },
     { name = "syrupy" },
     { name = "tach" },
-    { name = "template-press" },
     { name = "twine" },
     { name = "ty" },
     { name = "types-pygments" },
@@ -1954,7 +1953,6 @@ dev = [
     { name = "schemathesis", specifier = ">=4.0.0" },
     { name = "syrupy", specifier = ">=4.8.0" },
     { name = "tach", specifier = ">=0.35.0" },
-    { name = "template-press", specifier = "==4.1.0" },
     { name = "twine", specifier = ">=6.1.0" },
     { name = "ty", specifier = ">=1.0.0" },
     { name = "types-pygments" },
@@ -2401,15 +2399,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/07/14/3f7f82ace15f349a9236397b298430ae9a5c7801f5272ea820f57c039978/tach-0.35.3-cp37-abi3-win32.whl", hash = "sha256:1264e7907a0781c4cc1d064f38948dcbc35c52905e35a1e17322e9e09c4f31e0", size = 3457047, upload-time = "2026-10-06T09:57:44.411Z" },
     { url = "https://files.pythonhosted.org/packages/9d/45/7eee8d2f77060b0ee7b9252ccc351e610556df3bf46001d8684b22220f7b/tach-0.35.3-cp37-abi3-win_amd64.whl", hash = "sha256:1be24413f34fdbca85a137bc7f7904ae92f928b30aa9137e69b52ad0f7fb8237", size = 3711055, upload-time = "2026-10-06T09:57:42.303Z" },
     { url = "https://files.pythonhosted.org/packages/6f/f9/8e16c363185bc9dc67e267f702f89a6b57f636b3e9ac1c6ce662ea870a16/tach-0.35.3-cp37-abi3-win_arm64.whl", hash = "sha256:2e5341791e59a88d5a915d90e734eae8f6564a276ff47d672a2e44ab6354ae28", size = 3545952, upload-time = "2026-10-06T09:57:40.137Z" },
-]
-
-[[package]]
-name = "template-press"
-version = "4.1.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/f9/53/0f63e3eee06f09616192c49117cc901ab73b4398fb958f7bb5502f2e22ed/template_press-4.1.0.tar.gz", hash = "sha256:eb46e4115c369048e9afb68f107f5a4851c3822b578d3e78003261aba5ef0e84", size = 192893, upload-time = "2026-09-10T23:45:03.704Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/58/de/225b53ed543eaf0f17a9571232e5f233b058026e640ce8c9ad081610a792/template_press-4.1.0-py3-none-any.whl", hash = "sha256:cff924822d685811937708ca58a77b0301263b5f6d6aed6873445827b8221c62", size = 209068, upload-time = "2026-09-10T23:45:02.373Z" },
 ]
 
 [[package]]

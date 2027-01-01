@@ -465,7 +465,7 @@ the blast radius if a workflow or action is compromised.
 
 ### GitHub Actions as the CI platform
 **What** — all automation runs in `.github/workflows/` — test/lint/typecheck,
-security, contract, release, publish, and press-verify workflows.
+security, contract, release, and publish workflows.
 **Why** — native to GitHub, no external service to configure, first-class OIDC
 support for keyless publishing.
 **Value** — zero-setup CI that adopters inherit working.
@@ -871,16 +871,12 @@ receipt-carrying project.
 **Refs** — `press/press-rules.toml`, `docs/POST_INIT.md`, the
 template-press CLI reference.
 
-### Press-verify drift guard
-**What** — any added/renamed file containing an identity value must press
-cleanly; `press verify` (hermetic self-press + leak scan) enforces it in CI
-(`press-verify.yml`), at pre-push (lefthook), and locally
-(`uv run --locked press verify`).
-**Why** — if a new identity-bearing file has no rewrite coverage or
-declared neutralization, a fork would ship half-renamed; the drift check
-makes that impossible to merge.
-**Value** — the rebrand stays complete as the template evolves.
-**Refs** — `.github/workflows/press-verify.yml`, AGENTS.md.
+### No press drift guard in this project
+**What** — `press verify`, `press/press-rules.toml` and `press/stubs/` are
+removed. `press/press-receipt.toml` and `press/press-source.toml` stay.
+**Why** — `press verify` proves that a template can still be rebranded. This
+project was generated from a template and is not one itself.
+**Refs** — `press/press-receipt.toml`, `scripts/guard.sh`.
 
 ### Fork guard with a press receipt
 **What** — `scripts/guard.sh` warns (Tier-1) in un-rebranded clones and
